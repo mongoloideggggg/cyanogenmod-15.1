@@ -1,0 +1,101 @@
+name: Build CyanogenMod 15.1 - Kernel 4.19 (SM-T110)
+
+on:
+  workflow_dispatch:
+    inputs:
+      clean_build:
+        description: 'Limpar diretório out antes de compilar?'
+        required: true
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+jobs:
+  build:
+    runs-on: ubuntu-20.04
+    timeout-minutes: 360
+
+    steps:
+      - name: 1. Checkout do Repositório
+        uses: actions/checkout@v4
+
+      - name: 2. Liberar Espaço no Runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          sudo apt-get clean
+          df -h
+
+      - name: 3. Instalar Dependências (Oreo 8.1 + Kernel 4.19)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib \
+            gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
+            lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev \
+            libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc \
+            zip zlib1g-dev openjdk-8-jdk python python-is-python2
+
+      - name: 4. Configurar Repo e Git
+        run: |
+          git config --global user.name "CM Builder"
+          git config --global user.email "builder@cyanogenmod.local"
+          git config --global color.ui false
+          mkdir -p ~/bin
+          curl https://googleapis.com > ~/bin/repo
+          chmod a+x ~/bin/repo
+          echo "$HOME/bin" >> $GITHUB_PATH
+
+      - name: 5. Sincronizar LineageOS 15.1 e Kernel 4.19
+        run: |
+          mkdir -p ~/cm15
+          cd ~/cm15
+          repo init -u https://github.com -b lineage-15.1 --depth=1
+          
+          mkdir -p .repo/local_manifests
+          cp ${{ github.workspace }}/local_manifests/goyawifi.xml .repo/local_manifests/goyawifi.xml
+          
+          repo sync -c -j$(nproc --all) --force-sync --no-clone-bundle --no-tags
+
+      - name: 6. Configurar Device Tree para Kernel 4.19 e Branding CM 15.1
+        run: |
+          cd ~/cm15
+          # Renomear LineageOS para CyanogenMod 15.1
+          sed -i 's/LineageOS/CyanogenMod/g' vendor/lineage/config/common.mk || true
+          sed -i 's/lineage_/cm_/g' vendor/lineage/config/version.mk || true
+
+          # Preparar estrutura do device/samsung/goyawifi usando o kernel 4.19
+          mkdir -p device/samsung/goyawifi
+          cp -r device/samsung/goyawifi-base/* device/samsung/goyawifi/ || true
+
+          # Adicionar bootanimation do Cid se estiver no seu repositório
+          if [ -f "${{ github.workspace }}/extras/bootanimation.zip" ]; then
+            mkdir -p vendor/cm-extras/media
+            cp ${{ github.workspace }}/extras/bootanimation.zip vendor/cm-extras/media/bootanimation.zip
+          fi
+
+      - name: 7. Compilar Kernel 4.19 + CyanogenMod 15.1
+        env:
+          USE_CCACHE: 1
+          CCACHE_EXEC: /usr/bin/ccache
+          WITHOUT_CHECK_API: true
+          LC_ALL: C
+        run: |
+          cd ~/cm15
+          ccache -M 25G
+          source build/envsetup.sh
+          
+          if [ "${{ github.event.inputs.clean_build }}" == "true" ]; then
+            make clean
+          fi
+          
+          lunch lineage_goyawifi-userdebug
+          mka bacon -j$(nproc --all)
+
+      - name: 8. Upload da ROM (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyanogenMod-15.1-k4.19-goyawifi
+          path: ~/cm15/out/target/product/goyawifi/*.zip
+          retention-days: 7
