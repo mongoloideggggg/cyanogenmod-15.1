@@ -14,24 +14,35 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-24.04
+    container:
+      image: ubuntu:20.04
+      options: --privileged
     timeout-minutes: 360
 
     steps:
+      - name: 0. Preparar Sistema Base no Container
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y sudo curl git ca-certificates tzdata
+          ln -fs /usr/share/zoneinfo/America/Fortaleza /etc/localtime
+          dpkg-reconfigure --frontend noninteractive tzdata
+
       - name: 1. Checkout do Repositório
         uses: actions/checkout@v4
 
-      - name: 2. Liberar Espaço no Runner
+      - name: 2. Verificar Espaço em Disco
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo docker image prune --all --force
-          sudo apt-get clean
           df -h
 
       - name: 3. Instalar Dependências (Oreo 8.1 + Kernel 4.19)
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential ccache curl flex g++-multilib \
+          apt-get update
+          apt-get install -y bc bison build-essential ccache curl flex g++-multilib \
             gcc-multilib git gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
             lib32z1-dev liblz4-tool libncurses5 libncurses5-dev libsdl1.2-dev libssl-dev \
             libxml2 libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc \
@@ -42,15 +53,14 @@ jobs:
           git config --global user.name "CM Builder"
           git config --global user.email "builder@cyanogenmod.local"
           git config --global color.ui false
-          mkdir -p ~/bin
-          curl https://googleapis.com > ~/bin/repo
-          chmod a+x ~/bin/repo
-          echo "$HOME/bin" >> $GITHUB_PATH
+          mkdir -p /usr/local/bin
+          curl -L https://googleapis.com -o /usr/local/bin/repo
+          chmod a+x /usr/local/bin/repo
 
       - name: 5. Sincronizar LineageOS 15.1 e Kernel 4.19
         run: |
-          mkdir -p ~/cm15
-          cd ~/cm15
+          mkdir -p /root/cm15
+          cd /root/cm15
           repo init -u https://github.com -b lineage-15.1 --depth=1
           
           mkdir -p .repo/local_manifests
@@ -60,7 +70,7 @@ jobs:
 
       - name: 6. Configurar Device Tree para Kernel 4.19 e Branding CM 15.1
         run: |
-          cd ~/cm15
+          cd /root/cm15
           # Renomear LineageOS para CyanogenMod 15.1
           sed -i 's/LineageOS/CyanogenMod/g' vendor/lineage/config/common.mk || true
           sed -i 's/lineage_/cm_/g' vendor/lineage/config/version.mk || true
@@ -82,7 +92,7 @@ jobs:
           WITHOUT_CHECK_API: true
           LC_ALL: C
         run: |
-          cd ~/cm15
+          cd /root/cm15
           ccache -M 25G
           source build/envsetup.sh
           
@@ -97,5 +107,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CyanogenMod-15.1-k4.19-goyawifi
-          path: ~/cm15/out/target/product/goyawifi/*.zip
+          path: /root/cm15/out/target/product/goyawifi/*.zip
           retention-days: 7
