@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Kernel Linux 4.19 adaptado para o SM-T110 (goyawifi) -->
+  <project name="samsung-goya/android_kernel_samsung_goyawifi" path="kernel/samsung/goyawifi" remote="github" revision="ack-linux-4.19" />
+
+  <!-- Árvore de dispositivo base do goyawifi (para BoardConfig, partições e fstab) -->
+  <project name="samsung-goya/twrp_device_samsung_goyawifi" path="device/samsung/goyawifi-base" remote="github" revision="android-9.0" />
+
+  <!-- Base LineageOS 14.1 do goyawifi (referência de HALs, áudio, Wi-Fi e Bluetooth) -->
+  <project name="jakaco/lineageos-14.1-goyawifi" path="device/samsung/goyawifi-14" remote="github" revision="main" />
+</manifest>
