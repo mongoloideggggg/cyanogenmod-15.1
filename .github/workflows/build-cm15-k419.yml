@@ -54,14 +54,14 @@ jobs:
           git config --global user.email "builder@cyanogenmod.local"
           git config --global color.ui false
           mkdir -p /usr/local/bin
-          curl -L https://googleapis.com -o /usr/local/bin/repo
+          curl -fL "https://googleapis.com" -o /usr/local/bin/repo
           chmod a+x /usr/local/bin/repo
 
       - name: 5. Sincronizar LineageOS 15.1 e Kernel 4.19
         run: |
           mkdir -p /root/cm15
           cd /root/cm15
-          repo init -u https://github.com -b lineage-15.1 --depth=1
+          repo init -u "https://github.com" -b lineage-15.1 --depth=1
           
           mkdir -p .repo/local_manifests
           cp ${{ github.workspace }}/local_manifests/goyawifi.xml .repo/local_manifests/goyawifi.xml
